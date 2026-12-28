@@ -21,18 +21,24 @@ function localStore() {
 }
 
 function remoteStore() {
+  // Read before the client starts, because it clears the address. An invite signs her in with no password yet.
+  const landed = new URLSearchParams(location.hash.slice(1));
+  let choosePassword = landed.get('type') === 'invite';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   const ok = ({ data, error }) => { if (error) throw error; return data; };
   let user = null;
   const cacheKey = () => `callboard-cache-${user.id}`;
   return {
     tryout: false,
+    linkFailed: landed.has('error'),
     async start(onUser, onRecovery) {
       db.auth.onAuthStateChange((event, session) => {
         const next = session?.user || null, changed = next?.id !== user?.id || event === 'INITIAL_SESSION';
         user = next;
         // Supabase holds a lock during this callback, so any further call has to wait until it returns.
-        setTimeout(() => { if (event === 'PASSWORD_RECOVERY') onRecovery(); else if (changed) onUser(next); }, 0);
+        const recover = event === 'PASSWORD_RECOVERY' || (choosePassword && next);
+        if (recover) choosePassword = false;
+        setTimeout(() => { if (recover) onRecovery(next); else if (changed) onUser(next); }, 0);
       });
     },
     async signIn(email, password) { ok(await db.auth.signInWithPassword({ email, password })); },

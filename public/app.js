@@ -238,7 +238,7 @@ const friendly = (e) => (/invalid login/i.test(e?.message) ? 'That email or pass
 const SUBMIT = {
   async login(f) { S.loginEmail = f.email; try { await store.signIn(f.email.trim(), f.password); } catch (e) { S.note = friendly(e); render(); } },
   async forgot(f) { S.loginEmail = f.email; try { await store.sendReset(f.email.trim()); S.screen = 'login'; S.note = 'Check your email for the link.'; } catch (e) { S.note = friendly(e); } render(); },
-  async password(f) { try { await store.setPassword(f.password); S.note = ''; await enter(S.user); toast('Password saved.'); } catch (e) { S.note = friendly(e); render(); } },
+  async password(f) { try { await store.setPassword(f.password); S.note = ''; recovering = false; await enter(S.user); toast('Password saved.'); } catch (e) { S.note = friendly(e); render(); } },
   task(f, el) { const r = byId(el.dataset.id), text = f.text.trim(); if (text) saveRole({ ...r, tasks: [...r.tasks, { text, done: false }] }); },
   paste(f) {
     const got = L.readListing(f.text, today(), S.profile.cities), n = Object.keys(got).filter((k) => !['kind', 'how'].includes(k)).length;
@@ -277,8 +277,8 @@ document.addEventListener('submit', async (e) => {
 async function enter(user) {
   S.user = user;
   if (!user) return go({ screen: 'login', roles: [], profile: { ...L.DEFAULT_PROFILE }, form: null, view: 'matches', open: false });
-  try { Object.assign(S, await store.load()); go({ screen: 'app', note: '' }); }
-  catch (e) { console.error(e); go({ screen: 'error' }); }
+  try { Object.assign(S, await store.load()); if (!recovering) go({ screen: 'app', note: '' }); }
+  catch (e) { console.error(e); if (!recovering) go({ screen: 'error' }); }
 }
 async function refresh() {
   if (S.screen !== 'app' || S.form || store.tryout || document.hidden || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
@@ -288,5 +288,6 @@ document.addEventListener('visibilitychange', refresh);
 addEventListener('online', refresh);
 
 let recovering = false;
-store.start((u) => { if (recovering) { S.user = u; return; } enter(u); }, () => { recovering = true; go({ screen: 'password', note: '' }); });
+store.start((u) => { if (recovering) { S.user = u; return; } enter(u); }, (u) => { recovering = true; S.user = u; go({ screen: 'password', note: '' }); });
+if (store.linkFailed) S.note = 'That link has expired or was already used. Tap “First time here” below to get a new one.';
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js');
