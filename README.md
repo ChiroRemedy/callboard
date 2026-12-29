@@ -8,3 +8,5 @@ An installable web app for tracking casting calls. Plain HTML, CSS and JavaScrip
 - `netlify/functions/daily-checkin.mjs`: keeps the free database from going idle.
 
 Local run: `npm start`, then open http://localhost:4173.
+
+Netlify publishes `main`. This repository is public, so never commit passwords, secret keys or personal details; the publishable key in `public/config.js` is meant to be seen.
