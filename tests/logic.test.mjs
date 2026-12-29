@@ -47,3 +47,18 @@ test('form checks', () => {
   assert.deepEqual(L.cleanRole({ title: 'A' }).errors, []);
   assert.equal(L.cleanRole({ title: ' ', age_min: '40', age_max: '30', url: 'javascript:alert(1)' }).errors.length, 3);
 });
+test('gender: only compared once chosen, read from a listing without guessing', () => {
+  const W = { ...P, genders: ['female'] };
+  assert.equal(L.fitOf(role({ gender: 'male' }), P).hidden, false);
+  assert.equal(L.fitOf(role({ gender: 'male' }), W).hidden, true);
+  assert.equal(L.fitOf(role({ gender: 'female' }), W).label, 'Strong fit');
+  assert.equal(L.fitOf(role({ gender: 'any' }), W).label, 'Strong fit');
+  assert.equal(L.fitOf(role({ gender: '' }), W).label, 'Good fit');
+  const g = (t) => L.readListing(t, '2026-12-28').gender;
+  assert.equal(g('Role: Dana\nFemale, ages 38-45'), 'female');
+  assert.equal(g('Role: Sam\nMan, 40-50'), 'male');
+  assert.equal(g('Gender: Any'), 'any');
+  assert.equal(g('Role: Dana\nFalls for a man she meets'), undefined);
+  assert.equal(g('Male or female, 30-40'), undefined);
+  assert.equal(L.cleanRole({ title: 'A', gender: 'x' }).role.gender, '');
+});

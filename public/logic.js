@@ -7,12 +7,16 @@ export const REASONS = ['Too far', 'Wrong age', 'Pay too low', 'Dates don’t wo
 
 export const DEFAULT_PROFILE = {
   ageMin: null, ageMax: null,
+  genders: [], // none chosen means every role is shown
   cities: ['Los Angeles', 'New York', 'Atlanta'],
   unions: ['SAG-AFTRA', 'Equity'],
   kinds: ['screen', 'theater'],
   skipWords: [],
   learned: []
 };
+
+export const GENDERS = [['female', 'Women'], ['male', 'Men'], ['nonbinary', 'Nonbinary']];
+export const genderText = (g) => (g === 'any' ? 'Any gender' : GENDERS.find(([id]) => id === g)?.[1] || '');
 
 const pad = (n) => String(n).padStart(2, '0');
 export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -49,6 +53,10 @@ export function fitOf(r, p) {
   else {
     const lo = r.age_min ?? 0, hi = r.age_max ?? 120, range = r.age_max == null ? `${lo} and up` : r.age_min == null ? `up to ${hi}` : `${lo} to ${hi}`;
     add(lo <= p.ageMax && hi >= p.ageMin ? 'yes' : 'no', `Plays ${range}`);
+  }
+  if (p.genders.length) {
+    if (!r.gender) add('check', 'Gender not listed');
+    else add(r.gender === 'any' || p.genders.includes(r.gender) ? 'yes' : 'no', r.gender === 'any' ? 'Any gender' : `Role for ${genderText(r.gender).toLowerCase()}`);
   }
   if (!r.city) add('check', 'No city listed');
   else add(has(p.cities, r.city) ? 'yes' : 'no', has(p.cities, r.city) ? `Works in ${r.city}` : `${r.city} isn’t one of your cities`);
@@ -131,6 +139,14 @@ const label = (text, names) => {
   return m ? m[1].trim().slice(0, 140) : '';
 };
 
+/** A story line can mention anyone, so "man" and "woman" count only on a gender line or beside an age. */
+function readGender(t) {
+  const line = label(t, 'gender|sex'), near = t.match(/\b(women|woman|men|man)\b[\s,(]{1,3}(?:ages?\b|\d{2})/i)?.[1] || '', text = (line || `${t.match(/\b(?:female|male|non-?binary)\b/gi)?.join(' ') || ''} ${near}`).toLowerCase();
+  if (/\b(?:any|all|open)\b/.test(line.toLowerCase()) || /\b(?:any|all) genders?\b/i.test(t)) return 'any';
+  const found = [[/\b(?:female|woman|women)\b/, 'female'], [/\b(?:male|man|men)\b/, 'male'], [/\bnon-?binary\b/, 'nonbinary']].filter(([re]) => re.test(text));
+  return found.length === 1 ? found[0][1] : '';
+}
+
 /** Best effort only: the result fills in a form that is checked before saving. The pasted text itself is not kept. */
 export function readListing(text, today, cities = DEFAULT_PROFILE.cities) {
   const t = text.replace(/\r/g, '').replace(/\u00a0/g, ' '), low = t.toLowerCase(), r = {};
@@ -142,6 +158,7 @@ export function readListing(text, today, cities = DEFAULT_PROFILE.cities) {
   r.city = [...cities, 'Los Angeles', 'New York', 'Atlanta', 'Chicago', 'San Diego', 'San Francisco'].find((c) => (place || t).toLowerCase().includes(c.toLowerCase())) || (place ? place.split(/[,(]/)[0].trim().slice(0, 60) : '');
   const age = t.match(/(?:ages?|age range|plays?|playing|to play)\D{0,20}(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})/i) || t.match(/\b(\d{2})\s*(?:-|–|to)\s*(\d{2})\s*(?:years?|yrs?|y\/?o)/i);
   if (age && +age[1] <= +age[2]) { r.age_min = +age[1]; r.age_max = +age[2]; }
+  r.gender = readGender(t);
   r.union_status = /non[- ]?union/.test(low) ? 'Non-union' : /sag[- ]?aftra|\bsag\b/.test(low) ? 'SAG-AFTRA' : /\bequity\b|\baea\b|\blort\b/.test(low) ? 'Equity' : '';
   r.kind = /\bequity\b|\baea\b|\blort\b|\bepa\b|\btheat(?:er|re)\b|\bstage play\b|\bmusical\b/.test(low) && !/sag[- ]?aftra/.test(low) ? 'theater' : 'screen';
   r.how = /self[- ]?tape/.test(low) ? 'Self-tape' : /video submission|submit (?:a )?video/.test(low) ? 'Video submission' : /in[- ]person|\bepa\b|time slot|sign[- ]?up/.test(low) ? 'In person' : 'Online submission';
@@ -170,7 +187,7 @@ export function cleanRole(f) {
   const s = (k, n = 200) => (f[k] || '').trim().slice(0, n), num = (k) => (s(k) === '' ? null : Number(s(k))), errors = [];
   const r = {
     title: s('title'), project: s('project'), kind: f.kind === 'theater' ? 'theater' : 'screen', format: s('format'), city: s('city'),
-    how: HOWS.includes(f.how) ? f.how : 'Online submission', union_status: UNIONS.includes(f.union_status) ? f.union_status : '', pay: s('pay'),
+    how: HOWS.includes(f.how) ? f.how : 'Online submission', union_status: UNIONS.includes(f.union_status) ? f.union_status : '', gender: genderText(f.gender) ? f.gender : '', pay: s('pay'),
     age_min: num('age_min'), age_max: num('age_max'), due_date: s('due_date') || null, due_time: s('due_time') || null,
     event_date: s('event_date') || null, event_time: s('event_time') || null, work_start: s('work_start') || null, work_end: s('work_end') || null,
     source: s('source'), url: s('url', 1000), notes: s('notes', 2000)

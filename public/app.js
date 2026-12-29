@@ -130,6 +130,7 @@ function fitPage() {
   const tags = (group, list, act) => list.map((t, i) => `<li><span>${esc(t)}</span><button type="button" data-do="${act}" data-g="${group}" data-i="${i}" aria-label="Remove ${esc(t)}">Remove</button></li>`).join('');
   return `<div class="cols fitpage">
     <section><h2>Playing age</h2><form data-form="ages" class="ages"><label>From<input id="age-from" name="min" type="number" inputmode="numeric" min="0" max="120" value="${esc(p.ageMin)}"></label><label>To<input id="age-to" name="max" type="number" inputmode="numeric" min="0" max="120" value="${esc(p.ageMax)}"></label><button>Save</button></form></section>
+    <section><h2>Roles you play</h2>${L.GENDERS.map(([v, t]) => box('genders', v, t)).join('')}<p>Leave all unticked to see every role.</p></section>
     <section><h2>Work</h2>${box('kinds', 'screen', 'Film, TV and commercials')}${box('kinds', 'theater', 'Theater, including musicals')}</section>
     <section><h2>Cities you’ll work in</h2><ul class="tags">${tags('cities', p.cities, 'tag-remove')}</ul><form data-form="tag" data-g="cities" class="addtask"><input id="new-city" name="text" maxlength="60" aria-label="Add a city" placeholder="Add a city"><button>Add</button></form></section>
     <section><h2>Contracts</h2>${L.UNIONS.map((u) => box('unions', u, u)).join('')}</section>
@@ -152,6 +153,7 @@ function formPage() {
       ${field('city', 'City', 'text', 'maxlength="200" list="cities"')}<datalist id="cities">${S.profile.cities.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       ${pick('union_status', 'Contract', [['', 'Not listed'], ...L.UNIONS.map((u) => [u, u])])}
       <div class="pair">${field('age_min', 'Age from', 'number', 'inputmode="numeric" min="0" max="120"')}${field('age_max', 'Age to', 'number', 'inputmode="numeric" min="0" max="120"')}</div>
+      ${pick('gender', 'Role is for', [['', 'Not listed'], ...L.GENDERS, ['any', 'Any gender']])}
       ${pick('how', 'How to audition', L.HOWS.map((h) => [h, h]))}
       <div class="pair">${field('due_date', 'Due date', 'date')}${field('due_time', 'Due time', 'time')}</div>
       <div class="pair">${field('event_date', 'Audition or callback', 'date')}${field('event_time', 'Time', 'time')}</div>
