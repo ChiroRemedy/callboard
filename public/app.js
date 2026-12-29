@@ -49,6 +49,7 @@ function authScreen() {
     ${forgot ? '<p>We will email you a link to choose a password.</p>' : `<label>${recover ? 'New password' : 'Password'}<input id="password" name="password" type="password" minlength="${recover ? 10 : 1}" autocomplete="${recover ? 'new-password' : 'current-password'}" required></label>`}
     <p class="err" role="alert">${esc(S.note)}</p>
     <button class="main">${recover ? 'Save password' : forgot ? 'Email me a link' : 'Sign in'}</button>
+    ${recover || forgot ? '' : '<p>You’ll stay signed in on this device until you sign out.</p>'}
     ${recover ? '' : `<button type="button" class="text" data-do="${forgot ? 'to-login' : 'to-forgot'}">${forgot ? 'Back to sign in' : 'First time here, or forgot your password?'}</button>`}
   </form></main>`;
 }
