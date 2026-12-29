@@ -1,5 +1,6 @@
 import { store } from './store.js';
 import * as L from './logic.js';
+import { THEATERS, REGIONS, CALLS, TRIPS } from './theaters.js';
 
 const root = document.getElementById('app'), toastEl = document.getElementById('toast');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -8,7 +9,7 @@ const link = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 
 const S = {
   user: null, screen: 'loading', view: 'matches', roles: [], profile: { ...L.DEFAULT_PROFILE }, offline: false,
-  kind: 'all', sort: 'due', sel: null, open: false, asking: false, week: null, form: null, undo: null, note: '', loginEmail: ''
+  kind: 'all', sort: 'due', sel: null, open: false, asking: false, week: null, form: null, tape: false, past: false, region: 'la', kitEdit: null, undo: null, note: '', loginEmail: ''
 };
 const byId = (id) => S.roles.find((r) => r.id === id);
 
@@ -36,8 +37,8 @@ const saveProfile = (p, done) => change(() => { S.profile = p; }, () => store.sa
 
 function moveRole(r, stage, text, extra = {}) {
   const before = r;
-  S.open = false; S.asking = false;
-  return saveRole({ ...r, ...extra, stage, stage_date: today() }, () => toast(text, () => saveRole(before)));
+  S.open = false; S.asking = false; S.tape = false;
+  return saveRole({ ...r, ...extra, extra: { ...r.extra, log: [...(r.extra?.log || []), { s: stage, d: today() }] }, stage, stage_date: today() }, () => toast(text, () => saveRole(before)));
 }
 
 // ---------- sign in ----------
@@ -53,7 +54,7 @@ function authScreen() {
 }
 
 // ---------- pages ----------
-const NAV = [['matches', 'Matches'], ['calendar', 'Calendar'], ['tracker', 'Tracker'], ['fit', 'My fit']];
+const NAV = [['matches', 'Matches'], ['calendar', 'Calendar'], ['tracker', 'Tracker'], ['kit', 'Kit'], ['theaters', 'Theaters'], ['fit', 'My fit']];
 const chips = (list, on, act) => list.map(([id, text]) => `<button type="button" class="chip" aria-pressed="${on === id}" data-do="${act}" data-v="${id}">${text}</button>`).join('');
 
 function split() {
@@ -79,14 +80,15 @@ function matches() {
         <span class="side"><b class="${due.soon ? 'warn' : ''}">${esc(due.text)}</b><i class="fit f${fit.score}">${fit.label}</i></span></button>`).join('') || '<p class="pad">Nothing here right now.</p>'}</div>
       ${small(hidden, `${hidden.length} skipped for you`)}${small(late, `${late.length} past the deadline`)}
     </section>
-    ${cur ? detail(cur) : ''}
+    ${cur ? (S.tape && L.isTape(cur.r) ? tape(cur) : detail(cur)) : ''}
   </div>`;
 }
 
 function detail({ r, fit, clash, due }) {
   const left = r.tasks.filter((t) => !t.done).length, day = L.nextDate(r), time = r.due_date ? r.due_time : r.event_time;
   const range = (a, b) => (a ? (b && b !== a ? `${L.showDay(a)} to ${L.showDay(b)}` : L.showDay(a)) : '');
-  const facts = [['How', r.how], ['Union', r.union_status], ['Pay', r.pay], ['Audition', r.event_date && `${L.showDay(r.event_date)}${r.event_time ? ' at ' + L.showTime(r.event_time) : ''}`], ['Work', range(r.work_start, r.work_end)], ['Where', r.city]].filter((f) => f[1]);
+  const facts = [['How', r.how], ['Union', r.union_status], ['Pay', r.pay], ['Audition', r.event_date && `${L.showDay(r.event_date)}${r.event_time ? ' at ' + L.showTime(r.event_time) : ''}`], ['Work', range(r.work_start, r.work_end)], ['Where', r.city], ['Casting', r.extra?.casting]].filter((f) => f[1]);
+  const kit = L.kitFor(S.profile.kit, r.kind), before = L.seenBefore(r, S.roles);
   return `<article class="detail" aria-label="Role details">
     <button type="button" class="back" data-do="back">Back to all roles</button>
     <header><h2>${esc(r.title)}</h2><p>${esc([r.project, r.format].filter(Boolean).join(', '))}</p>${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ''}</header>
@@ -96,26 +98,89 @@ function detail({ r, fit, clash, due }) {
       <form data-form="task" data-id="${esc(r.id)}" class="addtask"><input id="new-task" name="text" maxlength="200" aria-label="Add a step" placeholder="Add a step"><button>Add</button></form>
       <div class="actions"><button type="button" class="main" data-do="submitted" data-id="${esc(r.id)}">Mark as submitted${left ? ` (${left} to do)` : ''}</button>
         ${link(r.url) ? `<a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Full breakdown${r.source ? ' on ' + esc(r.source) : ''}</a>` : ''}
+        ${L.isTape(r) ? '<button type="button" data-do="tape">Self-tape helper</button>' : ''}
         <button type="button" class="text" data-do="ask">Not for me</button></div>
       ${S.asking ? `<div class="why"><strong>Why not?</strong><div class="chips">${L.REASONS.map((q) => `<button type="button" data-do="skip" data-id="${esc(r.id)}" data-v="${esc(q)}">${q}</button>`).join('')}</div></div>` : ''}
     </section>
     <div class="cols"><section><h3>The basics</h3><dl>${facts.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('') || '<dd>Nothing added yet</dd>'}</dl></section>
       <section><h3>Why it’s here: ${fit.label.toLowerCase()}</h3><ul class="reasons">${fit.why.map((w) => `<li><b class="${w.tag}">${{ yes: 'Yes', no: 'No', check: 'Check' }[w.tag]}</b><span>${esc(w.text)}</span></li>`).join('')}</ul></section></div>
+    ${before.length ? `<section><h3>You’ve read for ${esc(r.extra.casting)} before</h3><ul class="small">${before.slice(0, 5).map((x) => `<li><span>${pastText(x)}</span></li>`).join('')}</ul></section>` : ''}
+    ${kit.length ? `<section><h3>From your kit</h3><ul class="small">${kit.map((k) => `<li><span><strong>${esc(k.name)}</strong>${k.note ? ', ' + esc(k.note) : ''}${L.isStale(k, today()) ? '<br><b class="warn">Due for a refresh</b>' : ''}</span>${kitLink(k)}</li>`).join('')}</ul></section>` : ''}
     <button type="button" class="edit" data-do="edit" data-id="${esc(r.id)}">Edit this role</button>
   </article>`;
 }
 
+const kitLink = (k) => (link(k.url) ? `<a class="btn" href="${esc(k.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(k.name)}">Open</a>` : '');
+const stageName = (s) => L.STAGES.find(([id]) => id === s)?.[1] || 'Skipped';
+const pastText = (r) => `<strong>${esc(r.title)}</strong>${r.project ? ', ' + esc(r.project) : ''}<br>${esc([stageName(r.stage) + (r.stage_date ? ' ' + L.showDay(r.stage_date, { month: 'short', day: 'numeric', year: 'numeric' }) : ''), r.extra?.wore && `wore ${r.extra.wore}`, r.extra?.sent && `sent ${r.extra.sent}`].filter(Boolean).join(', '))}`;
+
+function tape({ r, due }) {
+  const s = { ...L.DEFAULT_PROFILE.slate, ...S.profile.slate }, x = r.extra || {}, takes = x.takes || [];
+  const f = (k, text, ph) => `<label>${text}<input id="slate-${k}" name="${k}" maxlength="80" value="${esc(s[k])}" placeholder="${ph}"></label>`;
+  return `<article class="detail tape" aria-label="Self-tape helper">
+    <button type="button" class="edit" data-do="tape-close">Back to ${esc(r.title)}</button>
+    <header><h2>Self-tape: ${esc(r.title)}</h2><p class="warn"><b>${esc(due.text)}${L.nextDate(r) === r.due_date && r.due_time ? ' at ' + L.showTime(r.due_time) : ''}</b></p></header>
+    <section class="slate"><h3>Your slate</h3><p>“${esc(L.slateText(r, s))}”</p></section>
+    <details${s.name ? '' : ' open'}><summary>Change slate details</summary><form data-form="slate" class="grid">${f('name', 'Name', 'As casting knows you')}${f('height', 'Height', '5 foot 6')}${f('city', 'Based in', 'Los Angeles')}<button>Save</button></form></details>
+    <div class="cols"><section><h3>Before you roll</h3><ul class="dots"><li>Check the listing for its own framing and slate rules first</li><li>Phone sideways, chest up, eyes near the top third</li><li>Plain wall, light in front of you</li><li>Reader close to the lens and quieter than you</li>${r.kind === 'theater' ? '<li>For a song, test the music level against your voice</li>' : ''}</ul></section>
+      <section><h3>Name the file</h3><p class="file">${esc(L.fileName(r, s))}</p><button type="button" data-do="copy" data-v="${esc(L.fileName(r, s))}">Copy name</button></section></div>
+    <section><h3>Takes</h3>${takes.map((t, i) => `<div class="task"><label><input type="radio" name="best" id="take-${i}" data-change="best" data-id="${esc(r.id)}" data-i="${i}"${x.best === i ? ' checked' : ''}><span>Take ${i + 1}${t ? ': ' + esc(t) : ''}${x.best === i ? ' <b>Sending this one</b>' : ''}</span></label></div>`).join('') || '<p>Nothing logged yet.</p>'}
+      <form data-form="take" data-id="${esc(r.id)}" class="addtask"><input id="new-take" name="text" maxlength="200" aria-label="Note about this take" placeholder="Note about this take"><button>Log a take</button></form>
+      ${takes.length ? `<button type="button" class="text" data-do="take-undo" data-id="${esc(r.id)}">Remove the last take</button>` : ''}</section>
+    <form data-form="wore" data-id="${esc(r.id)}" class="addtask"><input id="wore" name="text" maxlength="200" aria-label="What you’re wearing" placeholder="What you’re wearing, for the callback" value="${esc(x.wore)}"><button>Save</button></form>
+  </article>`;
+}
+
+function kitPage() {
+  const e = S.kitEdit || {}, p = S.profile;
+  return `<div class="two kitpage"><div>${L.KIT.map(([type, name]) => {
+    const items = p.kit.filter((k) => k.type === type);
+    return `<section><h2>${name}</h2>${items.length ? `<ul class="small">${items.map((k) => `<li><span><strong>${esc(k.name)}</strong>${k.use ? `, ${k.use}` : ''}${k.note ? `<br>${esc(k.note)}` : ''}${k.updated ? `<br><small class="${L.isStale(k, today()) ? 'warn' : ''}">Updated ${L.showDay(k.updated, { month: 'short', day: 'numeric', year: 'numeric' })}${L.isStale(k, today()) ? ', due for a refresh' : ''}</small>` : ''}</span><span class="btns">${kitLink(k)}<button type="button" data-do="kit-edit" data-id="${esc(k.id)}" aria-label="Edit ${esc(k.name)}">Edit</button></span></li>`).join('')}</ul>` : '<p class="pad">None yet</p>'}</section>`;
+  }).join('')}</div>
+    <section class="kitform"><h2>${e.id ? 'Edit' : 'Add to your kit'}</h2><form data-form="kit" class="stack">
+      <label>What is it<select id="k-type" name="type">${L.KIT.map(([v, t]) => `<option value="${v}"${e.type === v ? ' selected' : ''}>${t.slice(0, -1)}</option>`).join('')}</select></label>
+      <label>Name<input id="k-name" name="name" maxlength="100" required value="${esc(e.name)}" placeholder="Warm, blue sweater"></label>
+      <label>Use it for<select id="k-use" name="use"><option value="">Screen and theater</option><option value="screen"${e.use === 'screen' ? ' selected' : ''}>Screen only</option><option value="theater"${e.use === 'theater' ? ' selected' : ''}>Theater only</option></select></label>
+      <label>Notes<input id="k-note" name="note" maxlength="200" value="${esc(e.note)}" placeholder="2 minutes, dramatic"></label>
+      <label>Link to the file<input id="k-url" name="url" type="url" maxlength="1000" value="${esc(e.url)}" placeholder="https://"></label>
+      <label>Last updated<input id="k-updated" name="updated" type="date" value="${esc(e.updated)}"></label>
+      <p class="err" role="alert">${esc(e.error)}</p>
+      <div class="actions"><button class="main">Save</button>${e.id ? `<button type="button" data-do="kit-cancel">Cancel</button><button type="button" class="text" data-do="kit-remove" data-id="${esc(e.id)}">Remove</button>` : ''}</div></form></section></div>`;
+}
+
+function theaters() {
+  const now = today(), calls = CALLS.filter((c) => c.until >= now), soon = (d) => d <= now;
+  const list = THEATERS.filter((t) => t.region === S.region).map((t) => ({ t, look: L.lookDate(t.held, now) })).sort((a, b) => a.look.localeCompare(b.look) || a.t.name.localeCompare(b.t.name));
+  const month = (d) => L.showDay(d, { month: 'long', year: 'numeric' });
+  return `<div class="stack wide-gap">
+    ${calls.length ? `<section><h2>Announced calls</h2><ul class="small">${calls.map((c) => `<li><span><strong>${c.name}</strong>, ${c.when}<br>${c.text}</span><span class="btns"><a class="btn" href="${c.url}" target="_blank" rel="noopener noreferrer" aria-label="Listing for ${c.name}">Listing</a>${c.add && !S.roles.some((r) => r.url === c.url) ? `<button type="button" data-do="call-add" data-v="${c.url}">Add it</button>` : ''}</span></li>`).join('')}</ul></section>` : ''}
+    <section><h2>When to look for the next one</h2><p>Based on each theater’s last call. Remind me puts a note in your calendar the month before.</p>
+      <div class="chips regions">${chips(REGIONS, S.region, 'region')}</div>
+      <ul class="small planner">${list.map(({ t, look }) => `<li><span><strong>${t.name}</strong><br>${t.place}. Last call ${t.last}<br><b class="${soon(look) ? 'warn' : ''}">${soon(look) ? 'Look now' : `Look from ${month(look)}`}</b></span><span class="btns"><a class="btn" href="${t.url}" target="_blank" rel="noopener noreferrer" aria-label="Last listing for ${t.name}">Last listing</a><button type="button" aria-pressed="${S.profile.watch.includes(t.id)}" data-do="watch" data-id="${t.id}" aria-label="Remind me about ${t.name}">${S.profile.watch.includes(t.id) ? 'Reminder on' : 'Remind me'}</button></span></li>`).join('')}</ul></section>
+    <section><h2>Planning the year</h2><div class="trips">${TRIPS.map((t) => `<div class="card"><small>${t.when}</small><strong>${t.where}</strong><span>${t.text}</span></div>`).join('')}</div></section></div>`;
+}
+
+function history() {
+  const past = S.roles.filter(L.wasTried).sort((a, b) => (b.stage_date || '').localeCompare(a.stage_date || '')), by = new Map();
+  if (!past.length) return '<p class="pad">Once you submit for a role, it shows up here with the casting office, what you wore and what you sent.</p>';
+  for (const r of past) { const who = (r.extra?.casting || '').trim(), key = who.toLowerCase(); by.set(key, { who, items: [...(by.get(key)?.items || []), r] }); }
+  const groups = [...by.values()].sort((a, b) => !a.who - !b.who);
+  return `<div class="cols fitpage"><section><h2>Callbacks by kind of work</h2><ul class="rates">${L.rates(S.roles).map((g) => `<li><span>${esc(g.name)}</span><b>${g.back} of ${g.sent}</b><progress max="${g.sent}" value="${g.back}" aria-label="${esc(g.name)} callbacks"></progress></li>`).join('')}</ul></section>
+    <section><h2>By casting office</h2>${groups.map((g) => `<h3>${esc(g.who || 'Casting office not added')}</h3><ul class="small">${g.items.map((r) => `<li><span>${pastText(r)}</span><button type="button" data-do="edit" data-id="${esc(r.id)}" aria-label="Edit ${esc(r.title)}">Edit</button></li>`).join('')}</ul>`).join('')}</section></div>`;
+}
+
 function calendar() {
   const start = S.week || L.startOfWeek(today()), now = today();
-  const days = Array.from({ length: 28 }, (_, i) => L.addDays(start, i)), has = days.some((d) => L.eventsOn(d, S.roles).length);
+  const days = Array.from({ length: 28 }, (_, i) => L.addDays(start, i)), looks = THEATERS.filter((t) => S.profile.watch.includes(t.id)).map((t) => ({ t, day: L.lookDate(t.held, now) })), looksOn = (d) => looks.filter((l) => l.day === d), has = days.some((d) => L.eventsOn(d, S.roles).length || looksOn(d).length);
   return `<div class="bar"><div class="chips"><button type="button" data-do="cal" data-v="-28">Earlier</button><button type="button" data-do="cal" data-v="0">Today</button><button type="button" data-do="cal" data-v="28">Later</button></div><strong>${L.showDay(start, { month: 'short', day: 'numeric' })} to ${L.showDay(days[27], { month: 'short', day: 'numeric', year: 'numeric' })}</strong></div>
-    <div class="cal">${days.map((d) => { const ev = L.eventsOn(d, S.roles); return `<div class="day${ev.length ? '' : ' none'}${d === now ? ' now' : ''}"><small>${L.showDay(d)}</small>${ev.map((e) => `<button type="button" class="ev ${e.tone}" data-do="goto" data-id="${esc(e.role.id)}"><b>${e.kind}${e.time ? ' ' + L.showTime(e.time) : ''}</b>${esc(e.role.title)}</button>`).join('')}</div>`; }).join('')}</div>
+    <div class="cal">${days.map((d) => { const ev = L.eventsOn(d, S.roles), lk = looksOn(d); return `<div class="day${ev.length || lk.length ? '' : ' none'}${d === now ? ' now' : ''}"><small>${L.showDay(d)}</small>${ev.map((e) => `<button type="button" class="ev ${e.tone}" data-do="goto" data-id="${esc(e.role.id)}"><b>${e.kind}${e.time ? ' ' + L.showTime(e.time) : ''}</b>${esc(e.role.title)}</button>`).join('')}${lk.map((l) => `<button type="button" class="ev look" data-do="view" data-v="theaters"><b>Start looking</b>${l.t.name}</button>`).join('')}</div>`; }).join('')}</div>
     ${has ? '' : '<p class="pad onlysmall">Nothing in these four weeks.</p>'}`;
 }
 
 function tracker() {
-  const cols = L.STAGES.filter(([id]) => id !== 'new');
-  return `<div class="board">${cols.map(([id, name]) => {
+  const cols = L.STAGES.filter(([id]) => id !== 'new'), tabs = `<div class="bar"><div class="chips">${chips([['now', 'Right now'], ['past', 'History']], S.past ? 'past' : 'now', 'past')}</div></div>`;
+  if (S.past) return tabs + history();
+  return `${tabs}<div class="board">${cols.map(([id, name]) => {
     const items = S.roles.filter((r) => r.stage === id).sort((a, b) => (b.stage_date || '').localeCompare(a.stage_date || ''));
     return `<section><h2 class="s-${id}">${name} (${items.length})</h2>${items.map((r) => `<div class="card"><strong>${esc(r.title)}</strong>${r.project ? `<span>${esc(r.project)}</span>` : ''}
       <small>${esc(id === 'callback' && r.event_date ? `Callback ${L.showDay(r.event_date)}${r.event_time ? ' at ' + L.showTime(r.event_time) : ''}` : id === 'booked' && r.work_start ? `Works ${L.showDay(r.work_start)}` : r.stage_date ? `${name} ${L.showDay(r.stage_date, { month: 'short', day: 'numeric' })}` : '')}</small>
@@ -159,6 +224,8 @@ function formPage() {
       <div class="pair">${field('event_date', 'Audition or callback', 'date')}${field('event_time', 'Time', 'time')}</div>
       <div class="pair">${field('work_start', 'Work starts', 'date')}${field('work_end', 'Work ends', 'date')}</div>
       ${field('pay', 'Pay', 'text', 'maxlength="200"')}
+      ${field('casting', 'Casting office', 'text', 'maxlength="200"')}
+      ${f.id ? field('wore', 'What you wore', 'text', 'maxlength="200"') + field('sent', 'What you sent', 'text', 'maxlength="200" placeholder="Take 2, dramatic monologue"') : ''}
       ${field('source', 'Where it’s listed', 'text', 'maxlength="200" placeholder="Actors Access"')}${field('url', 'Link to the full breakdown', 'url', 'maxlength="1000" placeholder="https://"')}
       <label class="wide">Your notes<textarea id="f-notes" name="notes" rows="3" maxlength="2000">${esc(v.notes)}</textarea></label>
       <div class="err wide" role="alert">${(f.errors || []).map(esc).join(' ')}</div>
@@ -173,7 +240,7 @@ function heading() {
     const { shown } = split(), n = shown.length, soon = shown.filter((x) => { const d = L.nextDate(x.r); return d && L.daysBetween(today(), d) <= 7; }).length;
     return [S.roles.length ? (n ? `${n} role${n === 1 ? ' is' : 's are'} right for you` : 'You’re all caught up') : 'Welcome', S.roles.length ? (soon ? `${soon} due in the next 7 days` : 'Nothing due in the next 7 days') : 'Everything you audition for, in one place'];
   }
-  return { calendar: ['Your next four weeks', 'Deadlines, auditions, callbacks and work days'], tracker: ['Where everything stands', 'Change a status as you hear back'], fit: ['What fits me', 'These settings decide what shows up in Matches'] }[S.view];
+  return { calendar: ['Your next four weeks', 'Deadlines, auditions, callbacks and work days'], tracker: S.past ? ['How it’s been going', 'Every role you’ve submitted for'] : ['Where everything stands', 'Change a status as you hear back'], kit: ['Your audition kit', 'What you send, ready to grab'], theaters: ['Theater planner', 'Who to watch, and when'], fit: ['What fits me', 'These settings decide what shows up in Matches'] }[S.view];
 }
 
 function render() {
@@ -186,10 +253,10 @@ function render() {
       <button type="button" class="add" data-do="add">Add a role</button></div>${h ? `<h1>${h}</h1><p>${sub}</p>` : ''}</div></header>
     ${S.offline ? '<p class="strip">No connection. This is your last saved copy, and changes won’t save.</p>' : ''}
     ${store.tryout ? '<p class="strip">Try-out version: saved on this device only.</p>' : ''}
-    <main class="wrap">${S.form ? formPage() : { matches, calendar, tracker, fit: fitPage }[S.view]()}</main>`;
+    <main class="wrap">${S.form ? formPage() : { matches, calendar, tracker, kit: kitPage, theaters, fit: fitPage }[S.view]()}</main>`;
   if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
 }
-const go = (patch) => { Object.assign(S, patch); render(); scrollTo(0, 0); };
+const go = (patch) => { if (patch.form) toastEl.className = ''; Object.assign(S, patch); render(); scrollTo(0, 0); };
 
 // ---------- actions ----------
 const ACT = {
@@ -198,13 +265,24 @@ const ACT = {
   'to-forgot': () => go({ screen: 'forgot', note: '', loginEmail: document.getElementById('email')?.value || '' }),
   'to-login': () => go({ screen: 'login', note: '' }),
   signout: async () => { try { await store.signOut(); } catch (e) { toast(problem(e)); } },
-  view: (d) => go({ view: d.v, form: null, open: false, asking: false }),
+  view: (d) => go({ view: d.v, form: null, open: false, asking: false, tape: false, kitEdit: null }),
+  past: (d) => { S.past = d.v === 'past'; render(); },
+  region: (d) => { S.region = d.v; render(); },
+  tape: () => { S.tape = true; S.open = true; S.asking = false; render(); scrollTo(0, 0); },
+  'tape-close': () => { S.tape = false; render(); },
+  async copy(d) { try { await navigator.clipboard.writeText(d.v); toast('Copied.'); } catch { toast('Copying isn’t available here. Press and hold the name instead.'); } },
+  'take-undo'(d) { const r = byId(d.id), takes = r.extra.takes.slice(0, -1); saveRole({ ...r, extra: { ...r.extra, takes, best: r.extra.best < takes.length ? r.extra.best : null } }); },
+  'kit-edit': (d) => { S.kitEdit = { ...S.profile.kit.find((k) => k.id === d.id) }; render(); document.querySelector('.kitform').scrollIntoView({ block: 'start' }); },
+  'kit-cancel': () => { S.kitEdit = null; render(); },
+  'kit-remove'(d) { const old = S.profile.kit, k = old.find((x) => x.id === d.id); S.kitEdit = null; saveProfile({ ...S.profile, kit: old.filter((x) => x !== k) }, () => toast(`${k.name} removed.`, () => saveProfile({ ...S.profile, kit: [...S.profile.kit, k] }))); },
+  watch(d) { const on = S.profile.watch.includes(d.id); saveProfile({ ...S.profile, watch: on ? S.profile.watch.filter((x) => x !== d.id) : [...S.profile.watch, d.id] }, () => toast(on ? 'Reminder removed.' : 'Reminder added to your calendar.')); },
+  'call-add': (d) => { const c = CALLS.find((x) => x.url === d.v); go({ form: { values: { ...c.add, url: c.url } } }); },
   kind: (d) => { S.kind = d.v; S.open = false; render(); },
-  open: (d) => { S.sel = d.id; S.open = true; S.asking = false; render(); if (matchMedia('(max-width: 819px)').matches) scrollTo(0, 0); },
-  back: () => { S.open = false; render(); },
+  open: (d) => { S.sel = d.id; S.open = true; S.asking = false; S.tape = false; render(); if (matchMedia('(max-width: 819px)').matches) scrollTo(0, 0); },
+  back: () => { S.open = false; S.tape = false; render(); },
   ask: () => { S.asking = !S.asking; render(); },
   add: () => go({ form: { values: { kind: 'screen', how: 'Self-tape' } } }),
-  edit: (d) => go({ form: { id: d.id, values: { ...byId(d.id) } } }),
+  edit: (d) => go({ form: { id: d.id, values: { ...byId(d.id), casting: byId(d.id).extra?.casting, wore: byId(d.id).extra?.wore, sent: byId(d.id).extra?.sent } } }),
   cancel: () => go({ form: null }),
   keep: (d) => { S.sel = d.id; saveRole({ ...byId(d.id), keep: true }); },
   submitted: (d) => { const r = byId(d.id); moveRole(r, 'submitted', `${r.title} moved to your tracker.`); },
@@ -223,7 +301,7 @@ const ACT = {
   },
   'task-remove': (d) => { const r = byId(d.id); saveRole({ ...r, tasks: r.tasks.filter((_, i) => i !== +d.i) }); },
   cal: (d) => { S.week = +d.v ? L.addDays(S.week || L.startOfWeek(today()), +d.v) : null; render(); },
-  goto(d) { const r = byId(d.id); if (r.stage !== 'new') return go({ view: 'tracker' }); const shown = split().shown.some((x) => x.r === r); return shown ? go({ view: 'matches', kind: 'all', sel: r.id, open: true, asking: false }) : ACT.edit(d); },
+  goto(d) { const r = byId(d.id); if (r.stage !== 'new') return go({ view: 'tracker' }); const shown = split().shown.some((x) => x.r === r); return shown ? go({ view: 'matches', kind: 'all', sel: r.id, open: true, asking: false, tape: false }) : ACT.edit(d); },
   'tag-remove': (d) => saveProfile({ ...S.profile, [d.g]: S.profile[d.g].filter((_, i) => i !== +d.i) })
 };
 
@@ -231,6 +309,7 @@ const CHANGE = {
   sort: (el) => { S.sort = el.value; render(); },
   task: (el) => { const r = byId(el.dataset.id); saveRole({ ...r, tasks: r.tasks.map((t, i) => (i === +el.dataset.i ? { ...t, done: el.checked } : t)) }); },
   stage: (el) => { const r = byId(el.dataset.id), name = L.STAGES.find(([v]) => v === el.value)[1]; moveRole(r, el.value, `${r.title} moved to ${name}.`, el.value === 'callback' && r.stage !== 'callback' ? { event_date: null, event_time: null } : {}); },
+  best: (el) => { const r = byId(el.dataset.id), i = +el.dataset.i; saveRole({ ...r, extra: { ...r.extra, best: i, sent: `Take ${i + 1}` } }); },
   'callback-date': (el) => { if (el.value) saveRole({ ...byId(el.dataset.id), event_date: el.value }); },
   toggle: (el) => { const { g, v } = el.dataset, list = S.profile[g].filter((x) => x !== v); saveProfile({ ...S.profile, [g]: el.checked ? [...list, v] : list }); }
 };
@@ -250,13 +329,25 @@ const SUBMIT = {
   async role(f) {
     const { role, errors } = L.cleanRole(f), old = S.form.id && byId(S.form.id);
     if (errors.length) { S.form = { ...S.form, values: { ...S.form.values, ...f }, errors }; render(); return document.querySelector('.err').scrollIntoView({ block: 'center' }); }
-    const r = old ? { ...old, ...role } : { id: crypto.randomUUID(), stage: 'new', stage_date: null, skip_reason: null, keep: false, tasks: L.defaultTasks(role.how), created_at: new Date().toISOString(), ...role };
+    const more = Object.fromEntries(['casting', 'wore', 'sent'].filter((k) => k in f).map((k) => [k, f[k].trim().slice(0, 200)]));
+    role.extra = { ...old?.extra, ...more };
+    const r = old ? { ...old, ...role } : { id: crypto.randomUUID(), stage: 'new', stage_date: null, skip_reason: null, keep: !!S.form.values.keep, tasks: L.defaultTasks(role.how), created_at: new Date().toISOString(), ...role };
     const form = S.form;
     S.form = null; S.sel = r.id;
     if (!old) S.view = 'matches';
     scrollTo(0, 0);
     const fit = L.fitOf(r, S.profile);
     if (!(await saveRole(r, () => toast(r.stage === 'new' && fit.hidden ? `Saved to the skipped list: ${fit.blockers[0]}.` : 'Saved.')))) { S.form = { ...form, values: { ...form.values, ...f } }; render(); }
+  },
+  slate(f) { saveProfile({ ...S.profile, slate: { name: f.name.trim(), height: f.height.trim(), city: f.city.trim() } }, () => toast('Saved.')); },
+  take(f, el) { const r = byId(el.dataset.id); saveRole({ ...r, extra: { ...r.extra, takes: [...(r.extra?.takes || []), f.text.trim()] } }); },
+  wore(f, el) { const r = byId(el.dataset.id); saveRole({ ...r, extra: { ...r.extra, wore: f.text.trim() } }, () => toast('Saved.')); },
+  kit(f) {
+    const old = S.kitEdit?.id, k = { id: old || crypto.randomUUID(), type: f.type, name: f.name.trim(), use: f.use, note: f.note.trim(), url: f.url.trim(), updated: f.updated || '' };
+    const error = !k.name ? 'Give it a name.' : k.url && !link(k.url) ? 'The link should start with https://' : '';
+    if (error) { S.kitEdit = { ...k, id: old, error }; return render(); }
+    S.kitEdit = null;
+    saveProfile({ ...S.profile, kit: old ? S.profile.kit.map((x) => (x.id === old ? k : x)) : [...S.profile.kit, k] }, () => toast('Saved.'));
   },
   ages(f) {
     const n = (v) => (v.trim() === '' ? null : Number(v)), a = n(f.min), b = n(f.max);

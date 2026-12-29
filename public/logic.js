@@ -12,7 +12,10 @@ export const DEFAULT_PROFILE = {
   unions: ['SAG-AFTRA', 'Equity'],
   kinds: ['screen', 'theater'],
   skipWords: [],
-  learned: []
+  learned: [],
+  kit: [], // headshots, resumes, reels, monologues and songs
+  slate: { name: '', height: '', city: '' },
+  watch: [] // ids of theaters to be reminded about
 };
 
 export const GENDERS = [['female', 'Women'], ['male', 'Men'], ['nonbinary', 'Nonbinary']];
@@ -158,6 +161,7 @@ export function readListing(text, today, cities = DEFAULT_PROFILE.cities) {
   r.city = [...cities, 'Los Angeles', 'New York', 'Atlanta', 'Chicago', 'San Diego', 'San Francisco'].find((c) => (place || t).toLowerCase().includes(c.toLowerCase())) || (place ? place.split(/[,(]/)[0].trim().slice(0, 60) : '');
   const age = t.match(/(?:ages?|age range|plays?|playing|to play)\D{0,20}(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})/i) || t.match(/\b(\d{2})\s*(?:-|–|to)\s*(\d{2})\s*(?:years?|yrs?|y\/?o)/i);
   if (age && +age[1] <= +age[2]) { r.age_min = +age[1]; r.age_max = +age[2]; }
+  r.casting = label(t, 'casting(?: director| office| by)?|cd');
   r.gender = readGender(t);
   r.union_status = /non[- ]?union/.test(low) ? 'Non-union' : /sag[- ]?aftra|\bsag\b/.test(low) ? 'SAG-AFTRA' : /\bequity\b|\baea\b|\blort\b/.test(low) ? 'Equity' : '';
   r.kind = /\bequity\b|\baea\b|\blort\b|\bepa\b|\btheat(?:er|re)\b|\bstage play\b|\bmusical\b/.test(low) && !/sag[- ]?aftra/.test(low) ? 'theater' : 'screen';
@@ -199,4 +203,46 @@ export function cleanRole(f) {
   if (r.work_start && r.work_end && r.work_end < r.work_start) errors.push('The last work date is before the first.');
   if (r.url && !/^https?:\/\/\S+$/i.test(r.url)) errors.push('The link should start with https://');
   return { role: r, errors };
+}
+
+// ---------- kit, self-tape, history ----------
+export const KIT = [['headshot', 'Headshots'], ['resume', 'Resumes'], ['reel', 'Reels'], ['monologue', 'Monologues'], ['song', 'Songs']];
+export const kitFor = (kit, kind) => kit.filter((k) => !k.use || k.use === kind);
+export const isStale = (k, today) => k.type === 'resume' && !!k.updated && daysBetween(k.updated, today) > 120;
+export const isTape = (r) => ['Self-tape', 'Video submission'].includes(r.how);
+
+export const slateText = (r, s) => `Hi, I’m ${s.name || '[your name]'}. I’m ${s.height ? `${s.height}, ` : ''}based in ${s.city || 'Los Angeles'}, and I’m ${r.kind === 'theater' && r.project ? `auditioning for ${r.project.replace(/ *\(.*?\)/g, '')}` : `reading for ${r.title}`}.`;
+export function fileName(r, s) {
+  const part = (t) => t.normalize('NFD').replace(/[^A-Za-z0-9 ]/g, '').trim().split(/ +/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('').slice(0, 40);
+  return [part(r.title), part(r.project || ''), part(s.name || '') || 'YourName'].filter(Boolean).join('_') + '.mp4';
+}
+
+const TRIED = ['submitted', 'callback', 'booked', 'passed'];
+const reached = (r) => new Set([...(r.extra?.log || []).map((l) => l.s), r.stage]);
+export const wasTried = (r) => TRIED.some((s) => reached(r).has(s));
+
+/** How often each kind of work led to a callback or a booking. */
+export function rates(roles) {
+  const by = new Map();
+  for (const r of roles.filter(wasTried)) {
+    const name = (r.format || '').split(',')[0].trim() || (r.kind === 'theater' ? 'Theater' : 'Screen'), key = name.toLowerCase(), g = by.get(key) || { name, sent: 0, back: 0 }, got = reached(r);
+    g.sent++;
+    if (got.has('callback') || got.has('booked')) g.back++;
+    by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => b.sent - a.sent || a.name.localeCompare(b.name));
+}
+
+/** Earlier submissions to the same casting office. */
+export function seenBefore(r, roles) {
+  const who = (r.extra?.casting || '').trim().toLowerCase();
+  return who ? roles.filter((x) => x.id !== r.id && wasTried(x) && (x.extra?.casting || '').trim().toLowerCase() === who).sort((a, b) => (b.stage_date || '').localeCompare(a.stage_date || '')) : [];
+}
+
+/** Listings go up some weeks ahead, so start looking the month before the anniversary of the last call. */
+export function lookDate(held, today) {
+  let y = +held.slice(0, 4) + 1;
+  const m = held.slice(5, 7);
+  while (`${y}-${m}` < today.slice(0, 7)) y++;
+  return iso(new Date(y, +m - 2, 1));
 }

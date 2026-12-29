@@ -62,3 +62,21 @@ test('gender: only compared once chosen, read from a listing without guessing', 
   assert.equal(g('Male or female, 30-40'), undefined);
   assert.equal(L.cleanRole({ title: 'A', gender: 'x' }).role.gender, '');
 });
+test('history: a callback still counts after a pass, and offices match by name', () => {
+  const past = (o) => role({ stage: 'passed', format: 'TV drama, co-star', ...o });
+  const a = past({ id: 'a', extra: { casting: 'Alder Street', log: [{ s: 'submitted', d: '2026-12-01' }, { s: 'callback', d: '2026-12-05' }, { s: 'passed', d: '2026-12-09' }] } }), b = past({ id: 'b', stage: 'submitted' });
+  assert.deepEqual(L.rates([a, b, role({ id: 'c' }), role({ id: 'd', stage: 'skipped' })]), [{ name: 'TV drama', sent: 2, back: 1 }]);
+  assert.deepEqual(L.seenBefore(role({ id: 'z', extra: { casting: ' alder street' } }), [a, b]).map((r) => r.id), ['a']);
+  assert.deepEqual(L.seenBefore(role({ id: 'z' }), [a, b]), []);
+});
+test('theater reminders land the month before, across the new year', () => {
+  assert.equal(L.lookDate('2026-04', '2026-12-28'), '2027-03-01');
+  assert.equal(L.lookDate('2026-01', '2026-12-28'), '2026-12-01');
+  assert.equal(L.lookDate('2026-12', '2026-12-28'), '2027-11-01');
+  assert.equal(L.lookDate('2025-09', '2026-12-28'), '2027-08-01');
+  assert.equal(L.lookDate('2026-01', '2027-02-02'), '2027-12-01');
+});
+test('slate and file name', () => {
+  assert.equal(L.slateText(role(), { name: 'Ann Lee', height: '5 foot 6', city: '' }), 'Hi, I’m Ann Lee. I’m 5 foot 6, based in Los Angeles, and I’m reading for Dana.');
+  assert.equal(L.fileName(role({ title: 'Nurse / José', project: '' }), { name: 'Ann Lee' }), 'NurseJose_AnnLee.mp4');
+});

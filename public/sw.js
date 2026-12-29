@@ -1,6 +1,6 @@
 // Network first, so updates arrive at once; the saved copy is only for when there is no connection.
-const CACHE = 'callboard-v1';
-const SHELL = ['/', '/style.css', '/app.js', '/logic.js', '/store.js', '/config.js', '/vendor/supabase.js', '/manifest.webmanifest', '/icons/icon-192.png'];
+const CACHE = 'callboard-v2';
+const SHELL = ['/', '/style.css', '/app.js', '/logic.js', '/theaters.js', '/store.js', '/config.js', '/vendor/supabase.js', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
