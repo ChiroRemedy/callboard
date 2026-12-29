@@ -14,6 +14,7 @@ function localStore() {
     tryout: true,
     async start(onUser) { onUser({ id: 'tryout', email: '' }); },
     async load() { const d = all(); return { roles: d.roles, profile: profileFrom(d.profile), offline: false }; },
+    async equity() { return null; },
     async saveRole(r) { const d = all(); const i = d.roles.findIndex((x) => x.id === r.id); if (i < 0) d.roles.push(r); else d.roles[i] = r; write(K, d); },
     async deleteRole(id) { const d = all(); d.roles = d.roles.filter((r) => r.id !== id); write(K, d); },
     async saveProfile(p) { write(K, { ...all(), profile: p }); }
@@ -59,6 +60,12 @@ function remoteStore() {
         if (!saved) throw e;
         return { ...saved, profile: profileFrom(saved.profile), offline: true };
       }
+    },
+    async equity() {
+      const { data } = await db.auth.getSession();
+      const res = await fetch('/api/equity', { headers: { authorization: `Bearer ${data.session?.access_token}` } });
+      if (!res.ok) throw new Error(`Equity list: ${res.status}`);
+      return res.json();
     },
     async saveRole(r) { ok(await db.from('roles').upsert(r)); },
     async deleteRole(id) { ok(await db.from('roles').delete().eq('id', id)); },

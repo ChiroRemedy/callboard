@@ -1,1 +1,1 @@
-{ "name": "callboard", "private": true, "type": "module", "scripts": { "test": "node --test", "start": "python3 -m http.server 4173 -d public" } }
+{"name":"callboard","private":true,"type":"module","scripts":{"test":"node --test","start":"python3 -m http.server 4173 -d public"},"dependencies":{"@netlify/blobs":"^11.1.15"}}

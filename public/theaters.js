@@ -28,10 +28,8 @@ export const THEATERS = [
   { id: 'arena', region: 'more', name: 'Arena Stage', place: 'Washington, DC, in person', last: 'Jun 17, 2026', held: '2026-06', url: B + 'ARENA-STAGE-2026-27-SEASON--ACT-1--Arena-Stage-2026-51245' }
 ];
 
-/** Announced calls. Each one disappears after its last day. */
+/** Group auditions that aren't Equity calls. Each one disappears after its last day. */
 export const CALLS = [
-  { until: '2027-01-13', when: 'Jan 12 and 13', name: 'Theatre SilCo, Colorado', text: 'In North Hollywood. Two contrasting monologues, 1 minute each.', url: B + 'Theatre-SilCo-2027-Season-Theatre-SilCo-2027-53076',
-    add: { keep: true, title: 'Principal roles', project: 'Theatre SilCo 2027 season', kind: 'theater', format: 'Season call', city: 'Silverthorne, Colorado', how: 'In person', union_status: 'Equity', event_date: '2027-01-12', event_time: '09:00', source: 'BroadwayWorld', notes: 'Auditions in North Hollywood, Jan 12 and 13.' } },
   { until: '2027-01-26', when: 'Jan 25 and 26', name: 'Atlanta Unifieds', text: 'One audition seen by many companies. It is full, with a free waitlist.', url: 'https://www.georgiatheatreconference.com/unifieds' }
 ];
 

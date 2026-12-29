@@ -1,5 +1,5 @@
 // Network first, so updates arrive at once; the saved copy is only for when there is no connection.
-const CACHE = 'callboard-v2';
+const CACHE = 'callboard-v3';
 const SHELL = ['/', '/style.css', '/app.js', '/logic.js', '/theaters.js', '/store.js', '/config.js', '/vendor/supabase.js', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

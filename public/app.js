@@ -9,7 +9,7 @@ const link = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 
 const S = {
   user: null, screen: 'loading', view: 'matches', roles: [], profile: { ...L.DEFAULT_PROFILE }, offline: false,
-  kind: 'all', sort: 'due', sel: null, open: false, asking: false, week: null, form: null, tape: false, past: false, region: 'la', kitEdit: null, undo: null, note: '', loginEmail: ''
+  kind: 'all', sort: 'due', sel: null, open: false, asking: false, week: null, form: null, tape: false, past: false, region: 'la', equity: null, equityBad: false, area: 'near', seen: 0, kitEdit: null, undo: null, note: '', loginEmail: ''
 };
 const byId = (id) => S.roles.find((r) => r.id === id);
 
@@ -65,14 +65,18 @@ function split() {
 }
 const clashText = (c) => `Date clash ${L.showDay(c.day, { month: 'short', day: 'numeric' })}: ${c.with.project || c.with.title}`;
 
+function equityNote() {
+  const n = newNear().length;
+  return n ? `<div class="news"><p><strong>${n} new Equity audition${n === 1 ? '' : 's'}</strong> in California or by video</p><button type="button" data-do="view" data-v="theaters">Take a look</button></div>` : '';
+}
 function matches() {
   const { shown, hidden, late } = split();
   const list = shown.filter((x) => S.kind === 'all' || x.r.kind === S.kind)
     .sort((a, b) => (S.sort === 'fit' ? a.fit.score - b.fit.score : 0) || (L.nextDate(a.r) || '9').localeCompare(L.nextDate(b.r) || '9') || a.r.title.localeCompare(b.r.title));
   const cur = list.find((x) => x.r.id === S.sel) || list[0];
-  if (!S.roles.length) return `<section class="empty"><h2>Add your first role</h2><p>Paste a casting alert or listing. The app pulls out the role, dates and city, and you check it before saving.</p><button class="main" data-do="add">Add a role</button></section>`;
+  if (!S.roles.length) return `${equityNote()}<section class="empty"><h2>Add your first role</h2><p>Paste a casting alert or listing. The app pulls out the role, dates and city, and you check it before saving.</p><button class="main" data-do="add">Add a role</button></section>`;
   const small = (items, text) => (items.length ? `<details><summary>${text}</summary><ul class="small">${items.map((x) => `<li><span><strong>${esc(x.r.title)}</strong>${x.r.project ? ', ' + esc(x.r.project) : ''}<br>${esc(x.due.late ? x.due.text : x.fit.blockers.join('. '))}</span><button type="button" data-do="${x.due.late ? 'edit' : 'keep'}" data-id="${esc(x.r.id)}">${x.due.late ? 'Edit' : 'Show it'}</button></li>`).join('')}</ul></details>` : '');
-  return `<div class="two ${S.open && cur ? 'opened' : ''}">
+  return `${S.open ? '' : equityNote()}<div class="two ${S.open && cur ? 'opened' : ''}">
     <section class="list" aria-label="Matching roles">
       <div class="bar"><div class="chips">${chips([['all', 'All'], ['screen', 'Screen'], ['theater', 'Theater']], S.kind, 'kind')}</div>
         <label class="inline">Sort<select id="sort" data-change="sort"><option value="due"${S.sort === 'due' ? ' selected' : ''}>Due soonest</option><option value="fit"${S.sort === 'fit' ? ' selected' : ''}>Best fit</option></select></label></div>
@@ -149,12 +153,43 @@ function kitPage() {
       <div class="actions"><button class="main">Save</button>${e.id ? `<button type="button" data-do="kit-cancel">Cancel</button><button type="button" class="text" data-do="kit-remove" data-id="${esc(e.id)}">Remove</button>` : ''}</div></form></section></div>`;
 }
 
+const equityFit = () => L.equityFor(S.equity?.calls || [], S.profile, today());
+const newNear = () => equityFit().filter((c) => c.id > S.profile.equitySeen && L.areaOf(c) === 'near' && !S.roles.some((r) => r.url === c.url));
+
+function equityList() {
+  if (store.tryout) return '';
+  const all = equityFit(), here = all.filter((c) => L.areaOf(c) === S.area), n = (a) => all.filter((c) => L.areaOf(c) === a).length;
+  const more = '<a href="https://www.broadwayworld.com/theatre-auditions/" target="_blank" rel="noopener noreferrer">See the full list on BroadwayWorld</a>';
+  if (!S.equity) return `<section><h2>Equity auditions</h2><p>${S.equityBad ? `The list didn’t load. ${more}.` : 'Loading the list.'}</p></section>`;
+  return `<section><h2>Equity auditions</h2><p>${S.equity.updated ? `Checked ${new Date(S.equity.updated).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. ` : ''}Confirm the details on Equity before you go. ${more}.</p>
+    <div class="chips regions">${chips([['near', `California and video (${n('near')})`], ['ny', `New York (${n('ny')})`], ['more', `Elsewhere (${n('more')})`]], S.area, 'area')}</div>
+    <label class="check"><input type="checkbox" id="dance" data-change="dance"${S.profile.dance ? ' checked' : ''}><span>Include dancer calls</span></label>
+    ${here.length ? `<ul class="small planner">${here.map((c) => {
+      const added = S.roles.some((r) => r.url === c.url);
+      return `<li><span><strong>${esc(c.title)}</strong>${c.id > S.seen && !added ? ' <b class="warn">New</b>' : ''}<br>${esc(L.callType(c))}, ${esc(c.theater)}<br><b>${esc(L.showDay(c.date))}</b>, ${L.byVideo(c) ? 'by video' : esc(c.place)}</span><span class="btns"><a class="btn" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" aria-label="Listing for ${esc(c.title)}">Listing</a>${added ? '<b class="added">Added</b>' : `<button type="button" data-do="equity-add" data-id="${c.id}" aria-label="Add ${esc(c.title)}, ${esc(L.callType(c))}">Add it</button><button type="button" class="text" data-do="equity-hide" data-id="${c.id}" aria-label="Hide ${esc(c.title)}, ${esc(L.callType(c))}">Hide</button>`}</span></li>`;
+    }).join('')}</ul>` : '<p class="pad">Nothing here right now.</p>'}</section>`;
+}
+async function loadEquity() {
+  if (store.tryout) return;
+  try { S.equity = await store.equity(); S.equityBad = false; } catch (e) { console.warn(e); S.equityBad = true; }
+  if (S.screen !== 'app' || S.form || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  render();
+  if (S.view === 'theaters') sawEquity();
+}
+/** Remembers the newest call she has seen, so the note on Matches goes away. */
+function sawEquity() {
+  const top = Math.max(0, ...(S.equity?.calls || []).map((c) => c.id));
+  S.seen = Math.max(S.seen, S.profile.equitySeen);
+  if (top > S.profile.equitySeen) saveProfile({ ...S.profile, equitySeen: top });
+}
+
 function theaters() {
   const now = today(), calls = CALLS.filter((c) => c.until >= now), soon = (d) => d <= now;
   const list = THEATERS.filter((t) => t.region === S.region).map((t) => ({ t, look: L.lookDate(t.held, now) })).sort((a, b) => a.look.localeCompare(b.look) || a.t.name.localeCompare(b.t.name));
   const month = (d) => L.showDay(d, { month: 'long', year: 'numeric' });
   return `<div class="stack wide-gap">
-    ${calls.length ? `<section><h2>Announced calls</h2><ul class="small">${calls.map((c) => `<li><span><strong>${c.name}</strong>, ${c.when}<br>${c.text}</span><span class="btns"><a class="btn" href="${c.url}" target="_blank" rel="noopener noreferrer" aria-label="Listing for ${c.name}">Listing</a>${c.add && !S.roles.some((r) => r.url === c.url) ? `<button type="button" data-do="call-add" data-v="${c.url}">Add it</button>` : ''}</span></li>`).join('')}</ul></section>` : ''}
+    ${equityList()}
+    ${calls.length ? `<section><h2>Group auditions</h2><ul class="small planner">${calls.map((c) => `<li><span><strong>${c.name}</strong>, ${c.when}<br>${c.text}</span><span class="btns"><a class="btn" href="${c.url}" target="_blank" rel="noopener noreferrer" aria-label="Listing for ${c.name}">Listing</a></span></li>`).join('')}</ul></section>` : ''}
     <section><h2>When to look for the next one</h2><p>Based on each theater’s last call. Remind me puts a note in your calendar the month before.</p>
       <div class="chips regions">${chips(REGIONS, S.region, 'region')}</div>
       <ul class="small planner">${list.map(({ t, look }) => `<li><span><strong>${t.name}</strong><br>${t.place}. Last call ${t.last}<br><b class="${soon(look) ? 'warn' : ''}">${soon(look) ? 'Look now' : `Look from ${month(look)}`}</b></span><span class="btns"><a class="btn" href="${t.url}" target="_blank" rel="noopener noreferrer" aria-label="Last listing for ${t.name}">Last listing</a><button type="button" aria-pressed="${S.profile.watch.includes(t.id)}" data-do="watch" data-id="${t.id}" aria-label="Remind me about ${t.name}">${S.profile.watch.includes(t.id) ? 'Reminder on' : 'Remind me'}</button></span></li>`).join('')}</ul></section>
@@ -266,7 +301,7 @@ const ACT = {
   'to-forgot': () => go({ screen: 'forgot', note: '', loginEmail: document.getElementById('email')?.value || '' }),
   'to-login': () => go({ screen: 'login', note: '' }),
   signout: async () => { try { await store.signOut(); } catch (e) { toast(problem(e)); } },
-  view: (d) => go({ view: d.v, form: null, open: false, asking: false, tape: false, kitEdit: null }),
+  view: (d) => { S.seen = S.profile.equitySeen; go({ view: d.v, form: null, open: false, asking: false, tape: false, kitEdit: null }); if (d.v === 'theaters') sawEquity(); },
   past: (d) => { S.past = d.v === 'past'; render(); },
   region: (d) => { S.region = d.v; render(); },
   tape: () => { S.tape = true; S.open = true; S.asking = false; render(); scrollTo(0, 0); },
@@ -277,7 +312,9 @@ const ACT = {
   'kit-cancel': () => { S.kitEdit = null; render(); },
   'kit-remove'(d) { const old = S.profile.kit, k = old.find((x) => x.id === d.id); S.kitEdit = null; saveProfile({ ...S.profile, kit: old.filter((x) => x !== k) }, () => toast(`${k.name} removed.`, () => saveProfile({ ...S.profile, kit: [...S.profile.kit, k] }))); },
   watch(d) { const on = S.profile.watch.includes(d.id); saveProfile({ ...S.profile, watch: on ? S.profile.watch.filter((x) => x !== d.id) : [...S.profile.watch, d.id] }, () => toast(on ? 'Reminder removed.' : 'Reminder added to your calendar.')); },
-  'call-add': (d) => { const c = CALLS.find((x) => x.url === d.v); go({ form: { values: { ...c.add, url: c.url } } }); },
+  area: (d) => { S.area = d.v; render(); },
+  'equity-add': (d) => go({ form: { values: L.roleFromCall(S.equity.calls.find((c) => c.id === +d.id)) } }),
+  'equity-hide'(d) { const id = +d.id, live = new Set(S.equity.calls.map((c) => c.id)), old = S.profile.equityHidden; saveProfile({ ...S.profile, equityHidden: [...old.filter((x) => live.has(x)), id] }, () => toast('Hidden.', () => saveProfile({ ...S.profile, equityHidden: S.profile.equityHidden.filter((x) => x !== id) }))); },
   kind: (d) => { S.kind = d.v; S.open = false; render(); },
   open: (d) => { S.sel = d.id; S.open = true; S.asking = false; S.tape = false; render(); if (matchMedia('(max-width: 819px)').matches) scrollTo(0, 0); },
   back: () => { S.open = false; S.tape = false; render(); },
@@ -310,6 +347,7 @@ const CHANGE = {
   sort: (el) => { S.sort = el.value; render(); },
   task: (el) => { const r = byId(el.dataset.id); saveRole({ ...r, tasks: r.tasks.map((t, i) => (i === +el.dataset.i ? { ...t, done: el.checked } : t)) }); },
   stage: (el) => { const r = byId(el.dataset.id), name = L.STAGES.find(([v]) => v === el.value)[1]; moveRole(r, el.value, `${r.title} moved to ${name}.`, el.value === 'callback' && r.stage !== 'callback' ? { event_date: null, event_time: null } : {}); },
+  dance: (el) => saveProfile({ ...S.profile, dance: el.checked }),
   best: (el) => { const r = byId(el.dataset.id), i = +el.dataset.i; saveRole({ ...r, extra: { ...r.extra, best: i, sent: `Take ${i + 1}` } }); },
   'callback-date': (el) => { if (el.value) saveRole({ ...byId(el.dataset.id), event_date: el.value }); },
   toggle: (el) => { const { g, v } = el.dataset, list = S.profile[g].filter((x) => x !== v); saveProfile({ ...S.profile, [g]: el.checked ? [...list, v] : list }); }
@@ -371,12 +409,12 @@ document.addEventListener('submit', async (e) => {
 async function enter(user) {
   S.user = user;
   if (!user) return go({ screen: 'login', roles: [], profile: { ...L.DEFAULT_PROFILE }, form: null, view: 'matches', open: false });
-  try { Object.assign(S, await store.load()); if (!recovering) go({ screen: 'app', note: '' }); }
+  try { Object.assign(S, await store.load()); if (!recovering) go({ screen: 'app', note: '' }); loadEquity(); }
   catch (e) { console.error(e); if (!recovering) go({ screen: 'error' }); }
 }
 async function refresh() {
   if (S.screen !== 'app' || S.form || store.tryout || document.hidden || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-  try { Object.assign(S, await store.load()); render(); } catch { /* keep what is on screen */ }
+  try { Object.assign(S, await store.load()); render(); loadEquity(); } catch { /* keep what is on screen */ }
 }
 document.addEventListener('visibilitychange', refresh);
 addEventListener('online', refresh);

@@ -15,7 +15,10 @@ export const DEFAULT_PROFILE = {
   learned: [],
   kit: [], // headshots, resumes, reels, monologues and songs
   slate: { name: '', height: '', city: '' },
-  watch: [] // ids of theaters to be reminded about
+  watch: [], // ids of theaters to be reminded about
+  dance: false, // show Equity dancer calls
+  equitySeen: 0, // newest Equity call she has looked at
+  equityHidden: []
 };
 
 export const GENDERS = [['female', 'Women'], ['male', 'Men'], ['nonbinary', 'Nonbinary']];
@@ -246,3 +249,22 @@ export function lookDate(held, today) {
   while (`${y}-${m}` < today.slice(0, 7)) y++;
   return iso(new Date(y, +m - 2, 1));
 }
+
+// ---------- Equity auditions ----------
+export const byVideo = (c) => /video|submission/i.test(c.place);
+export const areaOf = (c) => (byVideo(c) || /, CA$/.test(c.place) ? 'near' : /^New York, NY$/.test(c.place) ? 'ny' : 'more');
+
+/** Calls she could go to: performers only, and not the ones for characters she doesn't play. */
+export function equityFor(calls, p, today) {
+  return calls.filter((c) => {
+    if (c.date < today || /stage manager/i.test(c.type) || p.equityHidden.includes(c.id)) return false;
+    if (/dancer/i.test(c.type) && !p.dance) return false;
+    const only = /\bfemale characters/i.test(c.type) ? 'female' : /\bmale characters/i.test(c.type) ? 'male' : '';
+    return !only || !p.genders.length || p.genders.includes(only);
+  }).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+}
+export const callType = (c) => (/singer/i.test(c.type) ? 'Singers' : /dancer/i.test(c.type) ? 'Dancers' : /principal/i.test(c.type) ? 'Principal roles' : c.type);
+export const roleFromCall = (c) => ({
+  title: callType(c), project: c.title, kind: 'theater', city: byVideo(c) ? '' : c.place.replace(/, CA$/, ''), how: byVideo(c) ? 'Video submission' : 'In person',
+  union_status: 'Equity', [byVideo(c) ? 'due_date' : 'event_date']: c.date, source: 'BroadwayWorld', url: c.url, notes: `${c.theater}. Check the time and place on the listing.`, keep: true
+});
