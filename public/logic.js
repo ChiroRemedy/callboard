@@ -11,7 +11,7 @@ export const DEFAULT_PROFILE = {
   cities: ['Los Angeles', 'New York', 'Atlanta'],
   unions: ['SAG-AFTRA', 'Equity'],
   kinds: ['screen', 'theater'],
-  skipWords: [],
+  skipWords: ['student film', 'student short', 'student project', 'thesis film'],
   learned: [],
   kit: [], // headshots, resumes, reels, monologues and songs
   slate: { name: '', height: '', city: '' },
@@ -159,6 +159,8 @@ export function readListing(text, today, cities = DEFAULT_PROFILE.cities) {
   r.title = label(t, 'role(?: name)?|character(?: name)?');
   r.project = label(t, 'project(?: name| title)?|production(?: title)?|show|title');
   r.format = label(t, 'project type|type|format|category');
+  const student = low.match(/\b(?:student (?:film|short|project)|thesis film)/)?.[0];
+  if (student && !r.format.toLowerCase().includes(student)) r.format = [student[0].toUpperCase() + student.slice(1), r.format].filter(Boolean).join(', ');
   r.pay = label(t, 'pay|rate|compensation|salary|contract');
   const place = label(t, 'location|city|shoot(?:ing)? location|region');
   r.city = [...cities, 'Los Angeles', 'New York', 'Atlanta', 'Chicago', 'San Diego', 'San Francisco'].find((c) => (place || t).toLowerCase().includes(c.toLowerCase())) || (place ? place.split(/[,(]/)[0].trim().slice(0, 60) : '');
@@ -166,7 +168,9 @@ export function readListing(text, today, cities = DEFAULT_PROFILE.cities) {
   if (age && +age[1] <= +age[2]) { r.age_min = +age[1]; r.age_max = +age[2]; }
   r.casting = label(t, 'casting(?: director| office| by)?|cd');
   r.gender = readGender(t);
-  r.union_status = /non[- ]?union/.test(low) ? 'Non-union' : /sag[- ]?aftra|\bsag\b/.test(low) ? 'SAG-AFTRA' : /\bequity\b|\baea\b|\blort\b/.test(low) ? 'Equity' : '';
+  // A listing open to both union and non-union actors is left for her to check, not hidden.
+  const nonUnion = /non[- ]?union/.test(low), union = /sag[- ]?aftra|\bsag\b|\bequity\b|\baea\b/.test(low) || /\bunion\b/.test(low.replace(/non[- ]?union/g, ''));
+  r.union_status = nonUnion ? (union ? '' : 'Non-union') : /sag[- ]?aftra|\bsag\b/.test(low) ? 'SAG-AFTRA' : /\bequity\b|\baea\b|\blort\b/.test(low) ? 'Equity' : '';
   r.kind = /\bequity\b|\baea\b|\blort\b|\bepa\b|\btheat(?:er|re)\b|\bstage play\b|\bmusical\b/.test(low) && !/sag[- ]?aftra/.test(low) ? 'theater' : 'screen';
   r.how = /self[- ]?tape/.test(low) ? 'Self-tape' : /video submission|submit (?:a )?video/.test(low) ? 'Video submission' : /in[- ]person|\bepa\b|time slot|sign[- ]?up/.test(low) ? 'In person' : 'Online submission';
   const due = t.match(new RegExp(String.raw`(?:due|deadline|submit by|submissions? (?:due|close|end)s?|respond by)\D{0,25}?${DATE}(?:[^\n]{0,12}?(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m)?`, 'i'));

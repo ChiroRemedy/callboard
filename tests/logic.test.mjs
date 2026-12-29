@@ -80,3 +80,12 @@ test('slate and file name', () => {
   assert.equal(L.slateText(role(), { name: 'Ann Lee', height: '5 foot 6', city: '' }), 'Hi, I’m Ann Lee. I’m 5 foot 6, based in Los Angeles, and I’m reading for Dana.');
   assert.equal(L.fileName(role({ title: 'Nurse / José', project: '' }), { name: 'Ann Lee' }), 'NurseJose_AnnLee.mp4');
 });
+test('student films and non-union work are skipped; open or unknown status is not', () => {
+  const read = (t) => { const g = L.readListing(t, '2026-12-28', P.cities); return L.fitOf(role({ union_status: '', ...g, title: 'Dana', city: 'Los Angeles', age_min: 38, age_max: 45 }), P); };
+  assert.equal(read('Project Type: Student Film\nRole: Dana\nSAG-AFTRA').hidden, true);
+  assert.equal(read('Role: Dana\nThis is a student film shooting in LA. SAG-AFTRA').hidden, true);
+  assert.equal(read('Project Type: Short film\nRole: Dana\nNon-union').hidden, true);
+  assert.equal(read('Project Type: Commercial\nRole: Dana, a college student\nSAG-AFTRA').hidden, false);
+  assert.equal(read('Project Type: Commercial\nRole: Dana\nUnion / Non-union').hidden, false);
+  assert.equal(read('Project Type: Commercial\nRole: Dana').hidden, false);
+});

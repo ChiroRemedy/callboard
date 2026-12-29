@@ -81,7 +81,7 @@ function matches() {
       <div class="bar"><div class="chips">${chips([['all', 'All'], ['screen', 'Screen'], ['theater', 'Theater']], S.kind, 'kind')}</div>
         <label class="inline">Sort<select id="sort" data-change="sort"><option value="due"${S.sort === 'due' ? ' selected' : ''}>Due soonest</option><option value="fit"${S.sort === 'fit' ? ' selected' : ''}>Best fit</option></select></label></div>
       <div class="rows">${list.map(({ r, fit, clash, due }) => `<button type="button" class="row" aria-current="${cur.r === r}" data-do="open" data-id="${esc(r.id)}">
-        <span><strong>${esc(r.title)}</strong>${r.project ? `<span>${esc(r.project)}</span>` : ''}<small>${esc([r.format, r.city].filter(Boolean).join(', '))}</small>${clash ? `<small class="warn">${esc(clashText(clash))}</small>` : ''}</span>
+        <span><strong>${esc(r.title)}</strong>${r.project ? `<span>${esc(r.project)}</span>` : ''}<small>${esc([r.format, r.city].filter(Boolean).join(', '))}</small>${r.union_status ? '' : '<small class="warn">Union status not listed</small>'}${clash ? `<small class="warn">${esc(clashText(clash))}</small>` : ''}</span>
         <span class="side"><b class="${due.soon ? 'warn' : ''}">${esc(due.text)}</b><i class="fit f${fit.score}">${fit.label}</i></span></button>`).join('') || '<p class="pad">Nothing here right now.</p>'}</div>
       ${small(hidden, `${hidden.length} skipped for you`)}${small(late, `${late.length} past the deadline`)}
     </section>
